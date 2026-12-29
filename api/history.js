@@ -25,7 +25,7 @@ async function yahooHistory(requestedSymbol, interval) {
   const result = data.chart?.result?.[0];
   if (!result) throw new Error(data.chart?.error?.description || "No historical candles returned");
   const quote = result.indicators?.quote?.[0] || {};
-  const values = (result.timestamp || []).map((stamp, i) => ({
+  let values = (result.timestamp || []).map((stamp, i) => ({
     datetime: new Date(stamp * 1000).toISOString(),
     open: quote.open?.[i] == null ? null : String(quote.open[i]),
     high: quote.high?.[i] == null ? null : String(quote.high[i]),
@@ -33,6 +33,24 @@ async function yahooHistory(requestedSymbol, interval) {
     close: quote.close?.[i] == null ? null : String(quote.close[i]),
     volume: quote.volume?.[i] == null ? null : String(quote.volume[i])
   })).filter(c => c.close !== null);
+  if (interval === "4h") {
+    const grouped = [];
+    for (let i = 0; i < values.length; i += 4) {
+      const chunk = values.slice(i, i + 4);
+      if (!chunk.length) continue;
+      const nums = key => chunk.map(c => Number(c[key])).filter(Number.isFinite);
+      const volumes = chunk.map(c => Number(c.volume)).filter(Number.isFinite);
+      grouped.push({
+        datetime: chunk[0].datetime,
+        open: chunk[0].open,
+        high: nums("high").length ? String(Math.max(...nums("high"))) : null,
+        low: nums("low").length ? String(Math.min(...nums("low"))) : null,
+        close: chunk[chunk.length - 1].close,
+        volume: volumes.length ? String(volumes.reduce((a,b)=>a+b,0)) : null
+      });
+    }
+    values = grouped;
+  }
   return { meta: result.meta, values, source: "Yahoo Finance (unofficial free feed)", requestedSymbol, interval, unit: result.meta?.currency || null, timestamp: result.meta?.regularMarketTime || null };
 }
 
