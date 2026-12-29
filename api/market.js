@@ -18,7 +18,9 @@ async function yahooQuote(symbol) {
   const result = data.chart?.result?.[0];
   const price = result?.meta?.regularMarketPrice ?? result?.indicators?.quote?.[0]?.close?.filter(v => v != null).at(-1);
   if (typeof price !== "number") throw new Error(data.chart?.error?.description || "No quote returned by free feed");
-  return { symbol, price: String(price), source: "Yahoo Finance (unofficial free feed)", timestamp: result.meta?.regularMarketTime || null, currency: result.meta?.currency || null, delayedOrRealtime: "Provider timing may vary" };
+  const previousClose = result.meta?.chartPreviousClose ?? result.meta?.previousClose ?? null;
+  const changePercent = typeof previousClose === "number" && previousClose !== 0 ? ((price - previousClose) / previousClose) * 100 : null;
+  return { symbol, price: String(price), changePercent, previousClose, source: "Yahoo Finance (unofficial free feed)", timestamp: result.meta?.regularMarketTime || null, currency: result.meta?.currency || null, delayedOrRealtime: "Provider timing may vary" };
 }
 
 export default async function handler(req, res) {
@@ -32,8 +34,8 @@ export default async function handler(req, res) {
       url.searchParams.set("apikey", process.env.TWELVE_DATA_API_KEY);
       const upstream = await fetch(url);
       const data = await upstream.json();
-      if (upstream.ok && data.status !== "error" && data.price) {
-        return res.status(200).json({ symbol, price: data.price, source: "Twelve Data" });
+      if (upstream.ok && data.status !== "error" && data.close) {
+        return res.status(200).json({ symbol, price: String(data.close), changePercent: data.percent_change == null ? null : Number(data.percent_change), previousClose: data.previous_close || null, source: "Twelve Data", timestamp: data.datetime || null, currency: data.currency || null, delayedOrRealtime: "Provider timing may vary" });
       }
     } catch {}
   }
