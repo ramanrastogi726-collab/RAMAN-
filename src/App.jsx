@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Bot, CandlestickChart,
   ChevronDown, CircleDollarSign, Clock3, Coins, LayoutDashboard, Menu,
-  Search, ShieldCheck, Sparkles, Star, TrendingUp, Wallet, X, History, Gem
+  Search, ShieldCheck, Sparkles, Star, TrendingUp, Wallet, X, History, Gem, MessageCircle, Send, Trash2
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis
@@ -109,6 +109,25 @@ function App() {
   const [apiBusy, setApiBusy] = useState(false);
   const [apiError, setApiError] = useState("");
   const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatError, setChatError] = useState("");
+  useEffect(() => { try { const saved = JSON.parse(localStorage.getItem("raman-chat-history") || "[]"); if (Array.isArray(saved)) setChatMessages(saved.slice(-100)); } catch {} }, []);
+  useEffect(() => { try { localStorage.setItem("raman-chat-history", JSON.stringify(chatMessages.slice(-100))); } catch {} }, [chatMessages]);
+  const sendChatMessage = async () => {
+    const message = chatInput.trim();
+    if (!message || chatBusy) return;
+    setChatMessages(old => [...old, { role: "user", text: message, time: new Date().toISOString() }].slice(-100));
+    setChatInput(""); setChatBusy(true); setChatError("");
+    try {
+      const response = await fetch(apiBase + "/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: "You are RAMAN, a helpful Hindi and English conversational AI assistant. Answer clearly and naturally. For market or financial questions, provide educational information, distinguish facts from uncertainty, never invent live prices or news, and never claim to place trades. User message: " + message }) });
+      const result = await response.json();
+      if (!response.ok || result.error) throw new Error(result.error || "RAMAN AI जवाब नहीं दे पाया।");
+      setChatMessages(old => [...old, { role: "assistant", text: result.answer || "माफ़ कीजिए, कोई जवाब नहीं मिला।", time: new Date().toISOString() }].slice(-100));
+    } catch (error) { setChatError(error.message || "API connection failed"); }
+    finally { setChatBusy(false); }
+  };
   const runAiAnalysis = async () => {
     setApiBusy(true); setApiError(""); setAiResult("");
     try {
@@ -145,7 +164,7 @@ function App() {
   const filtered = useMemo(() => initialStocks.filter(s => (s.symbol + s.name).toLowerCase().includes(query.toLowerCase())), [query]);
   const nav = [
     { label: "Overview", icon: LayoutDashboard }, { label: "Markets", icon: CandlestickChart },
-    { label: "AI Agent", icon: Bot }, { label: "Watchlist", icon: Star },
+    { label: "AI Agent", icon: Bot }, { label: "Chatbot", icon: MessageCircle }, { label: "Watchlist", icon: Star },
     { label: "Crypto", icon: Coins }, { label: "History", icon: History }, { label: "Gold & Silver", icon: Gem }
   ];
   const toggleWatch = symbol => setWatchlist(old => old.includes(symbol) ? old.filter(x => x !== symbol) : [...old, symbol]);
@@ -172,6 +191,13 @@ function App() {
           <section className="section-block"><div className="section-heading"><div><h2>Trending stocks</h2><p>Illustrative watchlist data</p></div><button className="text-button" onClick={() => showSection("Markets")}>View markets <ArrowUpRight size={15}/></button></div><div className="panel table-panel"><div className="table-tools"><div className="tabs"><button className={marketTab === "Stocks" ? "tab active" : "tab"} onClick={() => setMarketTab("Stocks")}>Stocks</button><button className={marketTab === "Gainers" ? "tab active" : "tab"} onClick={() => setMarketTab("Gainers")}>Top gainers</button></div><div className="search-box"><Search size={15}/><input placeholder="Search symbol..." value={query} onChange={e => setQuery(e.target.value)}/></div></div><div className="table-scroll"><table><thead><tr><th>ASSET</th><th>LAST PRICE</th><th>CHANGE</th><th>VOLUME</th><th>AI SCORE</th><th>WATCH</th></tr></thead><tbody>{filtered.filter(s => marketTab === "Stocks" || s.up).map(s => <tr key={s.symbol}><td><b>{s.symbol}</b><small>{s.name}</small></td><td>₹{s.price}</td><td className={s.up ? "positive" : "negative"}>{s.change}</td><td>{s.volume}</td><td><span className="ai-score">{s.score}/100</span></td><td><button className={watchlist.includes(s.symbol) ? "star-btn on" : "star-btn"} onClick={() => toggleWatch(s.symbol)} aria-label="Toggle watchlist"><Star size={17} fill={watchlist.includes(s.symbol) ? "currentColor" : "none"}/></button></td></tr>)}</tbody></table></div></div></section>
         </> : null}
         {active === "AI Agent" && <section className="panel analyzer"><div className="ai-icon"><Bot size={22}/></div><h2>RAMAN AI Agent</h2><p>AI agent workflow: fetch market quote, inspect historical candles, calculate indicators, then explain the evidence and risks.</p><div className="analyzer-form"><input id="symbol" placeholder="Enter provider symbol" defaultValue="RELIANCE"/><select aria-label="AI analysis timeframe" value={aiInterval} onChange={e => setAiInterval(e.target.value)}><option value="5min">5 min</option><option value="15min">15 min</option><option value="1h">1 hour</option><option value="4h">4 hours</option><option value="1day">Daily</option><option value="1week">Weekly</option></select><button className="gold-button" disabled={apiBusy} onClick={runAiAnalysis}><Sparkles size={16}/> {apiBusy ? "Analyzing..." : "Analyze with AI"}</button></div>{apiError && <p className="negative">{apiError}</p>}{aiResult && <div className="analysis-result"><div><small>AI PROVIDER</small><strong>Gemini</strong></div><div><small>MARKET DATA</small><strong>{aiDataSource}</strong></div><p>{aiResult}</p></div>}</section>}
+        {active === "Chatbot" && <section className="panel chat-panel">
+          <div className="chat-heading"><div className="ai-icon"><Bot size={22}/></div><div><h2>RAMAN AI Chatbot</h2><p>Gemini AI · सामान्य बातचीत और मार्केट शिक्षा</p></div><button className="chat-clear" onClick={() => { setChatMessages([]); setChatError(""); }}><Trash2 size={15}/> Clear history</button></div>
+          <div className="chat-messages">{chatMessages.length === 0 && <div className="chat-empty"><Sparkles size={25}/><h3>नमस्ते! मैं RAMAN हूँ।</h3><p>आप मुझसे शेयर मार्केट, क्रिप्टो, गोल्ड-सिल्वर या किसी भी सामान्य विषय पर सवाल पूछ सकते हैं।</p></div>}{chatMessages.map((m,i) => <div key={i} className={m.role === "user" ? "chat-message user" : "chat-message assistant"}><span>{m.role === "user" ? "आप" : "RAMAN AI"}</span><p>{m.text}</p></div>)}{chatBusy && <div className="chat-message assistant"><span>RAMAN AI</span><p>सोच रहा हूँ…</p></div>}</div>
+          {chatError && <p className="negative chat-error">{chatError}</p>}
+          <form className="chat-composer" onSubmit={e => { e.preventDefault(); sendChatMessage(); }}><input value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="RAMAN से कुछ भी पूछें..." aria-label="Message RAMAN"/><button className="gold-button" type="submit" disabled={chatBusy || !chatInput.trim()}><Send size={16}/> भेजें</button></form>
+          <p className="chat-note">बातचीत इस डिवाइस के ब्राउज़र में सेव होती है। AI जवाबों को महत्वपूर्ण फैसलों से पहले जाँचें।</p>
+        </section>}
         {active === "Watchlist" && <section className="panel watch-panel"><h2>Your watchlist</h2><p>Saved symbols on this device session.</p>{initialStocks.filter(s => watchlist.includes(s.symbol)).map(s => <div className="watch-row" key={s.symbol}><div><b>{s.symbol}</b><small>{s.name}</small></div><strong>₹{s.price}</strong><span className={s.up ? "positive" : "negative"}>{s.change}</span><button className="star-btn on" onClick={() => toggleWatch(s.symbol)}><Star fill="currentColor" size={17}/></button></div>)}{!watchlist.length && <p>Your watchlist is empty. Add stocks from Markets.</p>}</section>}
         {active === "Gold & Silver" && <section className="section-block"><div className="section-heading"><div><h2>Gold & Silver rates</h2><p>Global spot reference converted to INR · not a local jeweller quote</p></div><span className="updated"><i className={metalLive ? "live-dot" : ""}/> {metalLive ? "Live feed" : "Connecting / unavailable"}</span></div><div className="crypto-grid"><article className="panel crypto-card"><div className="coin-icon">Au</div><b>Gold 24K · 10 grams</b><small>Indicative INR spot conversion</small><strong>{metalPrices ? "₹" + Math.round(metalPrices.gold24).toLocaleString("en-IN") : "—"}</strong></article><article className="panel crypto-card"><div className="coin-icon">Au</div><b>Gold 22K · 10 grams</b><small>Calculated from 24K spot</small><strong>{metalPrices ? "₹" + Math.round(metalPrices.gold22).toLocaleString("en-IN") : "—"}</strong></article><article className="panel crypto-card"><div className="coin-icon">Ag</div><b>Silver · 1 kilogram</b><small>Indicative INR spot conversion</small><strong>{metalPrices ? "₹" + Math.round(metalPrices.silverKg).toLocaleString("en-IN") : "—"}</strong></article></div><p className="disclaimer">{metalLive ? "Gold API global spot feed · refreshed about every 60 seconds. " + metalPrices.updated : "Live metal rates are not available right now."} Local taxes, GST, dealer premium, purity and making charges are not included.</p></section>}
         {active === "History" && <section className="section-block"><div className="section-heading"><div><h2>Price history</h2><p>Stocks, gold and silver · historical OHLC data from the available provider</p></div></div><article className="panel analyzer"><div className="analyzer-form"><select aria-label="History asset" value={historySymbol} onChange={e => setHistorySymbol(e.target.value)}><option value="RELIANCE">RELIANCE</option><option value="TCS">TCS</option><option value="GOLD">Gold (XAU/USD)</option><option value="SILVER">Silver (XAG/USD)</option></select><select value={historyInterval} onChange={e => setHistoryInterval(e.target.value)}><option value="1day">Daily</option><option value="1week">Weekly</option><option value="1month">Monthly</option><option value="5min">5 min</option><option value="15min">15 min</option></select><button className="gold-button" disabled={apiBusy} onClick={loadHistory}>{apiBusy ? "Loading..." : "View history"}</button></div>{apiError && <p className="negative">{apiError}</p>}{historyRows.length > 0 && <div className="table-scroll"><table><thead><tr><th>DATE</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody>{historyRows.map((r,i) => <tr key={r.datetime || i}><td>{r.datetime}</td><td>{r.open}</td><td>{r.high}</td><td>{r.low}</td><td>{r.close}</td><td>{r.volume || "—"}</td></tr>)}</tbody></table></div>}</article></section>}
