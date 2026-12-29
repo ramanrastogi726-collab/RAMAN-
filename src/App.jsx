@@ -56,36 +56,6 @@ function App() {
     const timer = window.setInterval(loadMetals, 60000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, []);
-  const [cryptoPrices, setCryptoPrices] = useState(crypto);
-  const [cryptoLive, setCryptoLive] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    const loadCrypto = async () => {
-      try {
-        const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd&include_24hr_change=true");
-        if (!response.ok) throw new Error("Market feed unavailable");
-        const data = await response.json();
-        if (cancelled) return;
-        const rows = [
-          { symbol: "BTC", name: "Bitcoin", id: "bitcoin" },
-          { symbol: "ETH", name: "Ethereum", id: "ethereum" },
-          { symbol: "SOL", name: "Solana", id: "solana" }
-        ].map(item => {
-          const quote = data[item.id];
-          if (!quote || typeof quote.usd !== "number") throw new Error("Incomplete crypto feed");
-          const change = Number(quote.usd_24h_change || 0);
-          return { ...item, price: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(quote.usd), change: `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`, up: change >= 0 };
-        });
-        setCryptoPrices(rows);
-        setCryptoLive(true);
-      } catch {
-        if (!cancelled) { setCryptoPrices([]); setCryptoLive(false); }
-      }
-    };
-    loadCrypto();
-    const timer = window.setInterval(loadCrypto, 60000);
-    return () => { cancelled = true; window.clearInterval(timer); };
-  }, []);
   const [active, setActive] = useState("Overview");
   const [query, setQuery] = useState("");
   const [watchlist, setWatchlist] = useState(["RELIANCE", "INFY"]);
@@ -205,7 +175,7 @@ function App() {
   const nav = [
     { label: "Overview", icon: LayoutDashboard }, { label: "Markets", icon: CandlestickChart },
     { label: "AI Agent", icon: Bot }, { label: "Chatbot", icon: MessageCircle }, { label: "Watchlist", icon: Star },
-    { label: "Crypto", icon: Coins }, { label: "History", icon: History }, { label: "Gold & Silver", icon: Gem }
+    { label: "History", icon: History }, { label: "Gold & Silver", icon: Gem }
   ];
   const toggleWatch = symbol => setWatchlist(old => old.includes(symbol) ? old.filter(x => x !== symbol) : [...old, symbol]);
   const showSection = label => { setActive(label); setMobileMenu(false); setNotice(""); };
@@ -240,7 +210,6 @@ function App() {
         {active === "Watchlist" && <section className="panel watch-panel"><h2>Your watchlist</h2><p>Saved symbols on this device session.</p>{liveStocks.filter(s => watchlist.includes(s.symbol)).map(s => <div className="watch-row" key={s.symbol}><div><b>{s.symbol}</b><small>{s.name}</small></div><strong>{s.quote ? "₹" + Number(s.quote.price).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—"}</strong><span className={Number(s.quote?.changePercent) >= 0 ? "positive" : "negative"}>{s.quote?.changePercent != null && Number.isFinite(Number(s.quote.changePercent)) ? Number(s.quote.changePercent).toFixed(2) + "%" : "—"}</span><button className="star-btn on" onClick={() => toggleWatch(s.symbol)}><Star fill="currentColor" size={17}/></button></div>)}{!watchlist.length && <p>Your watchlist is empty. Add stocks from Markets.</p>}</section>}
         {active === "Gold & Silver" && <section className="section-block"><div className="section-heading"><div><h2>Gold & Silver rates</h2><p>Global spot reference converted to INR · not a local jeweller quote</p></div><span className="updated"><i className={metalLive ? "live-dot" : ""}/> {metalLive ? "Live feed" : "Connecting / unavailable"}</span></div><div className="crypto-grid"><article className="panel crypto-card"><div className="coin-icon">Au</div><b>Gold 24K · 10 grams</b><small>Indicative INR spot conversion</small><strong>{metalPrices ? "₹" + Math.round(metalPrices.gold24).toLocaleString("en-IN") : "—"}</strong></article><article className="panel crypto-card"><div className="coin-icon">Au</div><b>Gold 22K · 10 grams</b><small>Calculated from 24K spot</small><strong>{metalPrices ? "₹" + Math.round(metalPrices.gold22).toLocaleString("en-IN") : "—"}</strong></article><article className="panel crypto-card"><div className="coin-icon">Ag</div><b>Silver · 1 kilogram</b><small>Indicative INR spot conversion</small><strong>{metalPrices ? "₹" + Math.round(metalPrices.silverKg).toLocaleString("en-IN") : "—"}</strong></article></div><p className="disclaimer">{metalLive ? "Gold API global spot feed · refreshed about every 60 seconds. " + ("Gold updated: " + metalPrices.updated.gold + " · Silver updated: " + metalPrices.updated.silver) : "Live metal rates are not available right now."} Local taxes, GST, dealer premium, purity and making charges are not included.</p></section>}
         {active === "History" && <section className="section-block"><div className="section-heading"><div><h2>Price history</h2><p>Stocks, gold and silver · historical OHLC data from the available provider</p></div></div><article className="panel analyzer"><div className="analyzer-form"><select aria-label="History asset" value={historySymbol} onChange={e => setHistorySymbol(e.target.value)}><option value="RELIANCE">RELIANCE</option><option value="TCS">TCS</option><option value="GOLD">Gold (XAU/USD)</option><option value="SILVER">Silver (XAG/USD)</option></select><select value={historyInterval} onChange={e => setHistoryInterval(e.target.value)}><option value="1day">Daily</option><option value="1week">Weekly</option><option value="1month">Monthly</option><option value="5min">5 min</option><option value="15min">15 min</option></select><button className="gold-button" disabled={apiBusy} onClick={loadHistory}>{apiBusy ? "Loading..." : "View history"}</button></div>{apiError && <p className="negative">{apiError}</p>}{historyRows.length > 0 && <div className="table-scroll"><table><thead><tr><th>DATE</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody>{historyRows.map((r,i) => <tr key={r.datetime || i}><td>{r.datetime}</td><td>{r.open}</td><td>{r.high}</td><td>{r.low}</td><td>{r.close}</td><td>{r.volume || "—"}</td></tr>)}</tbody></table></div>}</article></section>}
-        {active === "Crypto" && <section className="section-block"><div className="section-heading"><div><h2>Crypto market</h2><p>USD prices · CoinGecko public market feed</p></div><span className="updated"><Coins size={14}/> {cryptoLive ? "Live · refreshes every 60 sec" : "Connecting to live feed"}</span></div><div className="crypto-grid">{cryptoPrices.map(c => <article className="panel crypto-card" key={c.symbol}><div className="coin-icon">{c.symbol.slice(0,1)}</div><b>{c.name}</b><small>{c.symbol}/USD</small><strong>{c.price}</strong><span className={c.up ? "positive" : "negative"}>{c.change}</span></article>)}</div><p className="disclaimer">{cryptoLive ? "Crypto quotes are supplied by CoinGecko and refresh every 60 seconds. Availability may vary." : "Live crypto feed is currently unavailable; no placeholder prices are shown."} Crypto assets are volatile.</p></section>}
         <footer><span>© 2026 RAMAN</span><span><i/> Provider data · Not investment advice</span></footer>
       </div>
     </main>
