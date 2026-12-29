@@ -9,36 +9,29 @@ import {
 } from "recharts";
 
 const indices = [
-  { name: "NIFTY 50", value: "23,813.40", change: "+0.72%", up: true, points: [32,36,34,44,41,50,48,57,55,68,64,74] },
-  { name: "SENSEX", value: "78,553.21", change: "+0.64%", up: true, points: [28,34,31,42,39,47,45,54,52,63,60,70] },
-  { name: "BANK NIFTY", value: "51,204.80", change: "-0.18%", up: false, points: [66,62,67,58,61,52,56,49,52,43,46,40] }
+  { name: "NIFTY 50", symbol: "NIFTY" },
+  { name: "SENSEX", symbol: "SENSEX" },
+  { name: "BANK NIFTY", symbol: "BANKNIFTY" }
 ];
 const initialStocks = [
-  { symbol: "RELIANCE", name: "Reliance Industries", price: "1,245.60", change: "+1.82%", up: true, volume: "8.4M", score: 82 },
-  { symbol: "TCS", name: "Tata Consultancy", price: "3,890.20", change: "+0.94%", up: true, volume: "2.1M", score: 76 },
-  { symbol: "HDFCBANK", name: "HDFC Bank", price: "1,682.35", change: "-0.56%", up: false, volume: "5.7M", score: 48 },
-  { symbol: "INFY", name: "Infosys", price: "1,522.10", change: "+2.14%", up: true, volume: "4.3M", score: 88 },
-  { symbol: "ICICIBANK", name: "ICICI Bank", price: "1,198.75", change: "+0.31%", up: true, volume: "3.8M", score: 69 }
+  { symbol: "RELIANCE", name: "Reliance Industries" },
+  { symbol: "TCS", name: "Tata Consultancy Services" },
+  { symbol: "HDFCBANK", name: "HDFC Bank" },
+  { symbol: "INFY", name: "Infosys" },
+  { symbol: "ICICIBANK", name: "ICICI Bank" }
 ];
-const chartData = [
-  { time: "09:15", price: 23420 }, { time: "10:00", price: 23485 },
-  { time: "10:45", price: 23450 }, { time: "11:30", price: 23530 },
-  { time: "12:15", price: 23505 }, { time: "13:00", price: 23620 },
-  { time: "13:45", price: 23580 }, { time: "14:30", price: 23690 },
-  { time: "15:15", price: 23813 }
-];
-const crypto = [
-  { symbol: "BTC", name: "Bitcoin", price: "$96,420", change: "+2.41%", up: true },
-  { symbol: "ETH", name: "Ethereum", price: "$3,420", change: "+1.18%", up: true },
-  { symbol: "SOL", name: "Solana", price: "$184.20", change: "-0.82%", up: false }
-];
+const chartData = [];
+const crypto = [];
 
 function Sparkline({ points, up }) {
   const path = points.map((p, i) => `${i ? "L" : "M"} ${i * 7} ${42 - p * .42}`).join(" ");
   return <svg className="sparkline" viewBox="0 0 78 42" aria-hidden="true"><path d={path} fill="none" stroke={up ? "#31d6a0" : "#ff6b7d"} strokeWidth="2.5" strokeLinecap="round" /></svg>;
 }
 function StatCard({ item }) {
-  return <article className="stat-card"><div className="stat-top"><span>{item.name}</span><span className="live-dot">DEMO</span></div><strong>{item.value}</strong><div className={item.up ? "positive" : "negative"}>{item.up ? <ArrowUpRight size={15}/> : <ArrowDownRight size={15}/>} {item.change} <span className="muted">today</span></div><Sparkline points={item.points} up={item.up}/></article>;
+  const quote = item.quote;
+  const change = Number(quote?.changePercent);
+  const up = Number.isFinite(change) && change >= 0;
+  return <article className="stat-card"><div className="stat-top"><span>{item.name}</span><span className="live-dot">{quote ? "FEED" : "NO DATA"}</span></div><strong>{quote ? Number(quote.price).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—"}</strong><div className={up ? "positive" : "negative"}>{quote && Number.isFinite(change) ? <>{up ? <ArrowUpRight size={15}/> : <ArrowDownRight size={15}/>} {change >= 0 ? "+" : ""}{change.toFixed(2)}%</> : "Change unavailable"} <span className="muted">today</span></div><small>{quote?.source || "Waiting for verified quote"}</small></article>;
 }
 function App() {
   const [metalPrices, setMetalPrices] = useState(null);
@@ -86,7 +79,7 @@ function App() {
         setCryptoPrices(rows);
         setCryptoLive(true);
       } catch {
-        if (!cancelled) setCryptoLive(false);
+        if (!cancelled) { setCryptoPrices([]); setCryptoLive(false); }
       }
     };
     loadCrypto();
@@ -109,6 +102,33 @@ function App() {
   const [apiBusy, setApiBusy] = useState(false);
   const [apiError, setApiError] = useState("");
   const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+  const [marketQuotes, setMarketQuotes] = useState({});
+  const [marketUpdated, setMarketUpdated] = useState(null);
+  const [marketLoading, setMarketLoading] = useState(true);
+  const [marketFeedError, setMarketFeedError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    const symbols = [...indices.map(item => item.symbol), ...initialStocks.map(item => item.symbol)];
+    const loadQuotes = async () => {
+      setMarketLoading(true);
+      const results = await Promise.allSettled(symbols.map(async symbol => {
+        const response = await fetch(`${apiBase}/api/market?symbol=${encodeURIComponent(symbol)}`);
+        const data = await response.json();
+        if (!response.ok || data.error || !Number.isFinite(Number(data.price))) throw new Error(data.error || "Quote unavailable");
+        return [symbol, data];
+      }));
+      if (cancelled) return;
+      const next = {};
+      results.forEach(result => { if (result.status === "fulfilled") next[result.value[0]] = result.value[1]; });
+      setMarketQuotes(next);
+      setMarketUpdated(new Date().toISOString());
+      setMarketFeedError(Object.keys(next).length ? "" : "Market feed unavailable. No sample prices are shown.");
+      setMarketLoading(false);
+    };
+    loadQuotes();
+    const timer = window.setInterval(loadQuotes, 60000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [apiBase]);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
@@ -161,7 +181,9 @@ function App() {
     } catch (e) { setApiError(e.message || "History API connection failed"); }
     finally { setApiBusy(false); }
   };
-  const filtered = useMemo(() => initialStocks.filter(s => (s.symbol + s.name).toLowerCase().includes(query.toLowerCase())), [query]);
+  const liveIndices = indices.map(item => ({ ...item, quote: marketQuotes[item.symbol] }));
+  const liveStocks = initialStocks.map(item => ({ ...item, quote: marketQuotes[item.symbol] }));
+  const filtered = useMemo(() => liveStocks.filter(s => (s.symbol + s.name).toLowerCase().includes(query.toLowerCase())), [query, marketQuotes]);
   const nav = [
     { label: "Overview", icon: LayoutDashboard }, { label: "Markets", icon: CandlestickChart },
     { label: "AI Agent", icon: Bot }, { label: "Chatbot", icon: MessageCircle }, { label: "Watchlist", icon: Star },
@@ -178,17 +200,17 @@ function App() {
     </aside>
     {mobileMenu && <button className="scrim" onClick={() => setMobileMenu(false)} aria-label="Close menu"/>}
     <main className="main">
-      <header className="topbar"><button className="menu-btn" onClick={() => setMobileMenu(true)}><Menu/></button><div className="breadcrumb">Workspace <span>/</span> <b>{active}</b></div><div className="top-actions"><div className="market-status"><i/> Market data demo</div><button className="icon-btn" onClick={() => setNotice("You’re all caught up.")}><Bell size={18}/></button><div className="avatar small">R</div></div></header>
+      <header className="topbar"><button className="menu-btn" onClick={() => setMobileMenu(true)}><Menu/></button><div className="breadcrumb">Workspace <span>/</span> <b>{active}</b></div><div className="top-actions"><div className="market-status"><i/> {marketLoading ? "Checking market feed" : Object.keys(marketQuotes).length ? "Quotes connected" : "Market feed unavailable"}</div><button className="icon-btn" onClick={() => setNotice("You’re all caught up.")}><Bell size={18}/></button><div className="avatar small">R</div></div></header>
       <div className="content">
-        <div className="welcome-row"><div><div className="eyebrow">TUESDAY, 29 DECEMBER 2026</div><h1>{active === "Overview" ? "Market overview" : active}</h1><p className="subhead">Your markets, watchlists and AI-assisted insights in one place.</p></div><div className="market-pill"><span className="pulse"/> MARKET <b>DEMO MODE</b></div></div>
+        <div className="welcome-row"><div><div className="eyebrow">TUESDAY, 29 DECEMBER 2026</div><h1>{active === "Overview" ? "Market overview" : active}</h1><p className="subhead">Your markets, watchlists and AI-assisted insights in one place.</p></div><div className="market-pill"><span className="pulse"/> MARKET <b>{marketLoading ? "CHECKING" : Object.keys(marketQuotes).length ? "FEED CONNECTED" : "NO LIVE DATA"}</b></div></div>
         {notice && <div className="notice">{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
         {active === "Overview" || active === "Markets" ? <>
-          <section className="section-block"><div className="section-heading"><div><h2>Market indices</h2><p>Indicative sample values · not live prices</p></div><span className="updated"><Clock3 size={14}/> Sample session</span></div><div className="stats-grid">{indices.map(item => <StatCard key={item.name} item={item}/>)}</div></section>
+          <section className="section-block"><div className="section-heading"><div><h2>Market indices</h2><p>Provider quotes · availability and delay depend on source</p></div><span className="updated"><Clock3 size={14}/> {marketUpdated ? new Date(marketUpdated).toLocaleTimeString() : marketLoading ? "Checking…" : "No update"}</span></div><div className="stats-grid">{liveIndices.map(item => <StatCard key={item.name} item={item}/>)}</div>{marketFeedError && <p className="negative">{marketFeedError}</p>}</section>
           <section className="section-block grid-main">
-            <article className="panel chart-panel"><div className="panel-heading"><div><h2>NIFTY 50</h2><p>Intraday performance · illustrative chart</p></div><button className="period">1D <ChevronDown size={14}/></button></div><div className="chart-value">23,813.40 <span className="positive">+0.72%</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData}><defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#bd9a53" stopOpacity={0.28}/><stop offset="95%" stopColor="#bd9a53" stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#202b3e" vertical={false}/><XAxis dataKey="time" tick={{fill:"#758198",fontSize:11}} axisLine={false} tickLine={false}/><YAxis domain={["dataMin - 100","dataMax + 100"]} orientation="right" tick={{fill:"#758198",fontSize:11}} axisLine={false} tickLine={false}/><Tooltip contentStyle={{background:"#111a2a",border:"1px solid #28364c",borderRadius:10}}/><Area type="monotone" dataKey="price" stroke="#d7b56d" strokeWidth={2.5} fill="url(#fill)"/></AreaChart></ResponsiveContainer></div></article>
-            <article className="panel ai-card"><div className="ai-icon"><Sparkles size={20}/></div><div className="ai-label">RAMAN INTELLIGENCE</div><h2>AI Market Score</h2><div className="score-row"><strong>74</strong><span>/ 100</span><span className="score-badge">NEUTRAL+</span></div><div className="score-meter"><i/></div><p>Sample market sentiment indicates balanced momentum. Connect a verified data provider for real analysis.</p><button className="gold-button" onClick={() => showSection("AI Agent")}>Open AI analyzer <ArrowUpRight size={16}/></button></article>
+            <article className="panel chart-panel"><div className="panel-heading"><div><h2>NIFTY 50</h2><p>Live chart history is not connected yet</p></div><button className="period">1D <ChevronDown size={14}/></button></div><div className="chart-value">{marketQuotes.NIFTY ? Number(marketQuotes.NIFTY.price).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—"}</div><div className="chart-wrap">Historical chart will appear after verified OHLC history is connected.</div></article>
+            <article className="panel ai-card"><div className="ai-icon"><Sparkles size={20}/></div><div className="ai-label">RAMAN INTELLIGENCE</div><h2>AI Market Score</h2><div className="score-row"><strong>—</strong><span>/ 100</span><span className="score-badge">NOT SCORED</span></div><p>No market score is shown until fresh market data has been analyzed.</p><button className="gold-button" onClick={() => showSection("AI Agent")}>Open AI analyzer <ArrowUpRight size={16}/></button></article>
           </section>
-          <section className="section-block"><div className="section-heading"><div><h2>Trending stocks</h2><p>Illustrative watchlist data</p></div><button className="text-button" onClick={() => showSection("Markets")}>View markets <ArrowUpRight size={15}/></button></div><div className="panel table-panel"><div className="table-tools"><div className="tabs"><button className={marketTab === "Stocks" ? "tab active" : "tab"} onClick={() => setMarketTab("Stocks")}>Stocks</button><button className={marketTab === "Gainers" ? "tab active" : "tab"} onClick={() => setMarketTab("Gainers")}>Top gainers</button></div><div className="search-box"><Search size={15}/><input placeholder="Search symbol..." value={query} onChange={e => setQuery(e.target.value)}/></div></div><div className="table-scroll"><table><thead><tr><th>ASSET</th><th>LAST PRICE</th><th>CHANGE</th><th>VOLUME</th><th>AI SCORE</th><th>WATCH</th></tr></thead><tbody>{filtered.filter(s => marketTab === "Stocks" || s.up).map(s => <tr key={s.symbol}><td><b>{s.symbol}</b><small>{s.name}</small></td><td>₹{s.price}</td><td className={s.up ? "positive" : "negative"}>{s.change}</td><td>{s.volume}</td><td><span className="ai-score">{s.score}/100</span></td><td><button className={watchlist.includes(s.symbol) ? "star-btn on" : "star-btn"} onClick={() => toggleWatch(s.symbol)} aria-label="Toggle watchlist"><Star size={17} fill={watchlist.includes(s.symbol) ? "currentColor" : "none"}/></button></td></tr>)}</tbody></table></div></div></section>
+          <section className="section-block"><div className="section-heading"><div><h2>Trending stocks</h2><p>Verified provider quotes only · no placeholder prices</p></div><button className="text-button" onClick={() => showSection("Markets")}>View markets <ArrowUpRight size={15}/></button></div><div className="panel table-panel"><div className="table-tools"><div className="tabs"><button className={marketTab === "Stocks" ? "tab active" : "tab"} onClick={() => setMarketTab("Stocks")}>Stocks</button><button className={marketTab === "Gainers" ? "tab active" : "tab"} onClick={() => setMarketTab("Gainers")}>Top gainers</button></div><div className="search-box"><Search size={15}/><input placeholder="Search symbol..." value={query} onChange={e => setQuery(e.target.value)}/></div></div><div className="table-scroll"><table><thead><tr><th>ASSET</th><th>LAST PRICE</th><th>CHANGE</th><th>VOLUME</th><th>AI SCORE</th><th>WATCH</th></tr></thead><tbody>{filtered.filter(s => marketTab === "Stocks" || Number(s.quote?.changePercent) > 0).map(s => <tr key={s.symbol}><td><b>{s.symbol}</b><small>{s.name}</small></td><td>{s.quote ? "₹" + Number(s.quote.price).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—"}</td><td className={Number(s.quote?.changePercent) >= 0 ? "positive" : "negative"}>{Number.isFinite(Number(s.quote?.changePercent)) ? (Number(s.quote.changePercent) >= 0 ? "+" : "") + Number(s.quote.changePercent).toFixed(2) + "%" : "—"}</td><td>—</td><td><span className="ai-score">Not scored</span></td><td><button className={watchlist.includes(s.symbol) ? "star-btn on" : "star-btn"} onClick={() => toggleWatch(s.symbol)} aria-label="Toggle watchlist"><Star size={17} fill={watchlist.includes(s.symbol) ? "currentColor" : "none"}/></button></td></tr>)}</tbody></table></div></div></section>
         </> : null}
         {active === "AI Agent" && <section className="panel analyzer"><div className="ai-icon"><Bot size={22}/></div><h2>RAMAN AI Agent</h2><p>AI agent workflow: fetch market quote, inspect historical candles, calculate indicators, then explain the evidence and risks.</p><div className="analyzer-form"><input id="symbol" placeholder="Enter provider symbol" defaultValue="RELIANCE"/><select aria-label="AI analysis timeframe" value={aiInterval} onChange={e => setAiInterval(e.target.value)}><option value="5min">5 min</option><option value="15min">15 min</option><option value="1h">1 hour</option><option value="4h">4 hours</option><option value="1day">Daily</option><option value="1week">Weekly</option></select><button className="gold-button" disabled={apiBusy} onClick={runAiAnalysis}><Sparkles size={16}/> {apiBusy ? "Analyzing..." : "Analyze with AI"}</button></div>{apiError && <p className="negative">{apiError}</p>}{aiResult && <div className="analysis-result"><div><small>AI PROVIDER</small><strong>Gemini</strong></div><div><small>MARKET DATA</small><strong>{aiDataSource}</strong></div><p>{aiResult}</p></div>}</section>}
         {active === "Chatbot" && <section className="panel chat-panel">
@@ -198,11 +220,11 @@ function App() {
           <form className="chat-composer" onSubmit={e => { e.preventDefault(); sendChatMessage(); }}><input value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="RAMAN से कुछ भी पूछें..." aria-label="Message RAMAN"/><button className="gold-button" type="submit" disabled={chatBusy || !chatInput.trim()}><Send size={16}/> भेजें</button></form>
           <p className="chat-note">बातचीत इस डिवाइस के ब्राउज़र में सेव होती है। AI जवाबों को महत्वपूर्ण फैसलों से पहले जाँचें।</p>
         </section>}
-        {active === "Watchlist" && <section className="panel watch-panel"><h2>Your watchlist</h2><p>Saved symbols on this device session.</p>{initialStocks.filter(s => watchlist.includes(s.symbol)).map(s => <div className="watch-row" key={s.symbol}><div><b>{s.symbol}</b><small>{s.name}</small></div><strong>₹{s.price}</strong><span className={s.up ? "positive" : "negative"}>{s.change}</span><button className="star-btn on" onClick={() => toggleWatch(s.symbol)}><Star fill="currentColor" size={17}/></button></div>)}{!watchlist.length && <p>Your watchlist is empty. Add stocks from Markets.</p>}</section>}
+        {active === "Watchlist" && <section className="panel watch-panel"><h2>Your watchlist</h2><p>Saved symbols on this device session.</p>{liveStocks.filter(s => watchlist.includes(s.symbol)).map(s => <div className="watch-row" key={s.symbol}><div><b>{s.symbol}</b><small>{s.name}</small></div><strong>{s.quote ? "₹" + Number(s.quote.price).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—"}</strong><span className={Number(s.quote?.changePercent) >= 0 ? "positive" : "negative"}>{Number.isFinite(Number(s.quote?.changePercent)) ? Number(s.quote.changePercent).toFixed(2) + "%" : "—"}</span><button className="star-btn on" onClick={() => toggleWatch(s.symbol)}><Star fill="currentColor" size={17}/></button></div>)}{!watchlist.length && <p>Your watchlist is empty. Add stocks from Markets.</p>}</section>}
         {active === "Gold & Silver" && <section className="section-block"><div className="section-heading"><div><h2>Gold & Silver rates</h2><p>Global spot reference converted to INR · not a local jeweller quote</p></div><span className="updated"><i className={metalLive ? "live-dot" : ""}/> {metalLive ? "Live feed" : "Connecting / unavailable"}</span></div><div className="crypto-grid"><article className="panel crypto-card"><div className="coin-icon">Au</div><b>Gold 24K · 10 grams</b><small>Indicative INR spot conversion</small><strong>{metalPrices ? "₹" + Math.round(metalPrices.gold24).toLocaleString("en-IN") : "—"}</strong></article><article className="panel crypto-card"><div className="coin-icon">Au</div><b>Gold 22K · 10 grams</b><small>Calculated from 24K spot</small><strong>{metalPrices ? "₹" + Math.round(metalPrices.gold22).toLocaleString("en-IN") : "—"}</strong></article><article className="panel crypto-card"><div className="coin-icon">Ag</div><b>Silver · 1 kilogram</b><small>Indicative INR spot conversion</small><strong>{metalPrices ? "₹" + Math.round(metalPrices.silverKg).toLocaleString("en-IN") : "—"}</strong></article></div><p className="disclaimer">{metalLive ? "Gold API global spot feed · refreshed about every 60 seconds. " + metalPrices.updated : "Live metal rates are not available right now."} Local taxes, GST, dealer premium, purity and making charges are not included.</p></section>}
         {active === "History" && <section className="section-block"><div className="section-heading"><div><h2>Price history</h2><p>Stocks, gold and silver · historical OHLC data from the available provider</p></div></div><article className="panel analyzer"><div className="analyzer-form"><select aria-label="History asset" value={historySymbol} onChange={e => setHistorySymbol(e.target.value)}><option value="RELIANCE">RELIANCE</option><option value="TCS">TCS</option><option value="GOLD">Gold (XAU/USD)</option><option value="SILVER">Silver (XAG/USD)</option></select><select value={historyInterval} onChange={e => setHistoryInterval(e.target.value)}><option value="1day">Daily</option><option value="1week">Weekly</option><option value="1month">Monthly</option><option value="5min">5 min</option><option value="15min">15 min</option></select><button className="gold-button" disabled={apiBusy} onClick={loadHistory}>{apiBusy ? "Loading..." : "View history"}</button></div>{apiError && <p className="negative">{apiError}</p>}{historyRows.length > 0 && <div className="table-scroll"><table><thead><tr><th>DATE</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody>{historyRows.map((r,i) => <tr key={r.datetime || i}><td>{r.datetime}</td><td>{r.open}</td><td>{r.high}</td><td>{r.low}</td><td>{r.close}</td><td>{r.volume || "—"}</td></tr>)}</tbody></table></div>}</article></section>}
-        {active === "Crypto" && <section className="section-block"><div className="section-heading"><div><h2>Crypto market</h2><p>USD prices · CoinGecko public market feed</p></div><span className="updated"><Coins size={14}/> {cryptoLive ? "Live · refreshes every 60 sec" : "Connecting to live feed"}</span></div><div className="crypto-grid">{cryptoPrices.map(c => <article className="panel crypto-card" key={c.symbol}><div className="coin-icon">{c.symbol.slice(0,1)}</div><b>{c.name}</b><small>{c.symbol}/USD</small><strong>{c.price}</strong><span className={c.up ? "positive" : "negative"}>{c.change}</span></article>)}</div><p className="disclaimer">{cryptoLive ? "Crypto quotes are supplied by CoinGecko and refresh every 60 seconds. Availability may vary." : "Live crypto feed is currently unavailable; displayed fallback values are illustrative only."} Crypto assets are volatile.</p></section>}
-        <footer><span>© 2026 RAMAN</span><span><i/> Demo data · Not investment advice</span></footer>
+        {active === "Crypto" && <section className="section-block"><div className="section-heading"><div><h2>Crypto market</h2><p>USD prices · CoinGecko public market feed</p></div><span className="updated"><Coins size={14}/> {cryptoLive ? "Live · refreshes every 60 sec" : "Connecting to live feed"}</span></div><div className="crypto-grid">{cryptoPrices.map(c => <article className="panel crypto-card" key={c.symbol}><div className="coin-icon">{c.symbol.slice(0,1)}</div><b>{c.name}</b><small>{c.symbol}/USD</small><strong>{c.price}</strong><span className={c.up ? "positive" : "negative"}>{c.change}</span></article>)}</div><p className="disclaimer">{cryptoLive ? "Crypto quotes are supplied by CoinGecko and refresh every 60 seconds. Availability may vary." : "Live crypto feed is currently unavailable; no placeholder prices are shown."} Crypto assets are volatile.</p></section>}
+        <footer><span>© 2026 RAMAN</span><span><i/> Provider data · Not investment advice</span></footer>
       </div>
     </main>
   </div>;
