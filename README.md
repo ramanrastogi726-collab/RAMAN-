@@ -35,3 +35,7 @@ Before production:
 
 ## Tech
 React 18 · Vite · Recharts · Lucide React
+
+
+## Android APK build
+The GitHub Actions workflow `.github/workflows/android-apk.yml` runs on pushes to `main`. Open the repository Actions tab to follow the build and download the `RAMAN-AI-TRADE-debug-apk` artifact after a successful run.
