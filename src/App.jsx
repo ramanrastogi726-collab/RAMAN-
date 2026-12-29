@@ -126,7 +126,7 @@ function App() {
       setMarketLoading(false);
     };
     loadQuotes();
-    const timer = window.setInterval(loadQuotes, 60000);
+    const timer = window.setInterval(loadQuotes, 900000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [apiBase]);
   const [chatMessages, setChatMessages] = useState([]);
@@ -205,7 +205,7 @@ function App() {
         <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).toUpperCase()}</div><h1>{active === "Overview" ? "Market overview" : active}</h1><p className="subhead">Your markets, watchlists and AI-assisted insights in one place.</p></div><div className="market-pill"><span className="pulse"/> MARKET <b>{marketLoading ? "CHECKING" : Object.keys(marketQuotes).length ? "FEED CONNECTED" : "NO LIVE DATA"}</b></div></div>
         {notice && <div className="notice">{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
         {active === "Overview" || active === "Markets" ? <>
-          <section className="section-block"><div className="section-heading"><div><h2>Market indices</h2><p>Provider quotes · availability and delay depend on source</p></div><span className="updated"><Clock3 size={14}/> {marketUpdated ? new Date(marketUpdated).toLocaleTimeString() : marketLoading ? "Checking…" : "No update"}</span></div><div className="stats-grid">{liveIndices.map(item => <StatCard key={item.name} item={item}/>)}</div>{marketFeedError && <p className="negative">{marketFeedError}</p>}</section>
+          <section className="section-block"><div className="section-heading"><div><h2>Market indices</h2><p>Provider quotes · refresh about every 15 minutes; not tick-by-tick</p></div><span className="updated"><Clock3 size={14}/> {marketUpdated ? new Date(marketUpdated).toLocaleTimeString() : marketLoading ? "Checking…" : "No update"}</span></div><div className="stats-grid">{liveIndices.map(item => <StatCard key={item.name} item={item}/>)}</div>{marketFeedError && <p className="negative">{marketFeedError}</p>}</section>
           <section className="section-block grid-main">
             <article className="panel chart-panel"><div className="panel-heading"><div><h2>NIFTY 50</h2><p>Live chart history is not connected yet</p></div><button className="period">1D <ChevronDown size={14}/></button></div><div className="chart-value">{marketQuotes.NIFTY ? Number(marketQuotes.NIFTY.price).toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—"}</div><div className="chart-wrap">Historical chart will appear after verified OHLC history is connected.</div></article>
             <article className="panel ai-card"><div className="ai-icon"><Sparkles size={20}/></div><div className="ai-label">RAMAN INTELLIGENCE</div><h2>AI Market Score</h2><div className="score-row"><strong>—</strong><span>/ 100</span><span className="score-badge">NOT SCORED</span></div><p>No market score is shown until fresh market data has been analyzed.</p><button className="gold-button" onClick={() => showSection("AI Agent")}>Open AI analyzer <ArrowUpRight size={16}/></button></article>
