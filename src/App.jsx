@@ -141,7 +141,20 @@ function App() {
     setChatMessages(old => [...old, { role: "user", text: message, time: new Date().toISOString() }].slice(-100));
     setChatInput(""); setChatBusy(true); setChatError("");
     try {
-      const response = await fetch(apiBase + "/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: "You are RAMAN, a helpful Hindi and English conversational AI assistant. Answer clearly and naturally. For market or financial questions, provide educational information, distinguish facts from uncertainty, never invent live prices or news, and never claim to place trades. User message: " + message }) });
+      const response = await fetch(apiBase + "/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: "You are RAMAN, a helpful Hindi and English conversational AI assistant. Answer in the user's language. Use the attached market snapshot only as a limited snapshot, not guaranteed real-time data. Mention missing values honestly, cite source and timestamp when available, never invent prices or news, never promise returns, and never claim to place trades. For financial questions give educational information and explain uncertainty. User message: " + message,
+          marketData: {
+            snapshotTime: new Date().toISOString(),
+            indices: indices.map(item => ({ name: item.name, ...(marketQuotes[item.symbol] || { unavailable: true }) })),
+            stocks: initialStocks.map(item => ({ symbol: item.symbol, name: item.name, ...(marketQuotes[item.symbol] || { unavailable: true }) })),
+            metals: metalPrices ? { ...metalPrices, source: "gold-api.com indicative global spot conversion" } : { unavailable: true },
+            crypto: cryptoLive ? cryptoPrices : { unavailable: true }
+          }
+        })
+      });
       const result = await response.json();
       if (!response.ok || result.error) throw new Error(result.error || "RAMAN AI जवाब नहीं दे पाया।");
       setChatMessages(old => [...old, { role: "assistant", text: result.answer || "माफ़ कीजिए, कोई जवाब नहीं मिला।", time: new Date().toISOString() }].slice(-100));
