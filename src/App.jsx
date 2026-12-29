@@ -106,7 +106,7 @@ function App() {
   const [historyRows, setHistoryRows] = useState([]);
   const [apiBusy, setApiBusy] = useState(false);
   const [apiError, setApiError] = useState("");
-  const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
   const runAiAnalysis = async () => {
     setApiBusy(true); setApiError(""); setAiResult("");
     try {
