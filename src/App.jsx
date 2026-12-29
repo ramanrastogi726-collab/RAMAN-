@@ -36,6 +36,7 @@ function StatCard({ item }) {
 function App() {
   const [metalPrices, setMetalPrices] = useState(null);
   const [metalLive, setMetalLive] = useState(false);
+  const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
   useEffect(() => {
     let cancelled = false;
     const loadMetals = async () => {
@@ -77,7 +78,6 @@ function App() {
   const [historyRows, setHistoryRows] = useState([]);
   const [apiBusy, setApiBusy] = useState(false);
   const [apiError, setApiError] = useState("");
-  const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
   const [marketQuotes, setMarketQuotes] = useState({});
   const [marketUpdated, setMarketUpdated] = useState(null);
   const [marketLoading, setMarketLoading] = useState(true);
