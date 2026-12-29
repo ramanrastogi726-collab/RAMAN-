@@ -1,4 +1,4 @@
-# RAMAN AI TRADE
+# RAMAN.AI
 
 A responsive, mobile-first trading dashboard starter built with React and Vite.
 
@@ -38,4 +38,4 @@ React 18 · Vite · Recharts · Lucide React
 
 
 ## Android APK build
-The GitHub Actions workflow `.github/workflows/android-apk.yml` runs on pushes to `main`. Open the repository Actions tab to follow the build and download the `RAMAN-AI-TRADE-debug-apk` artifact after a successful run.
+The GitHub Actions workflow `.github/workflows/android-apk.yml` runs on pushes to `main`. Open the repository Actions tab to follow the build and download the `RAMAN.AI-debug-apk` artifact after a successful run.
