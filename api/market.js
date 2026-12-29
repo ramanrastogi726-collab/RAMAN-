@@ -29,7 +29,7 @@ export default async function handler(req, res) {
   if (!symbol || !/^[A-Z0-9._:/&^ -]{1,30}$/.test(symbol)) return res.status(400).json({ error: "Valid symbol is required" });
   if (process.env.TWELVE_DATA_API_KEY) {
     try {
-      const url = new URL("https://api.twelvedata.com/price");
+      const url = new URL("https://api.twelvedata.com/quote");
       url.searchParams.set("symbol", symbol);
       url.searchParams.set("apikey", process.env.TWELVE_DATA_API_KEY);
       const upstream = await fetch(url);
