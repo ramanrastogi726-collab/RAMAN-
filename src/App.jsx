@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Bot, CandlestickChart,
   ChevronDown, CircleDollarSign, Clock3, Coins, LayoutDashboard, Menu,
@@ -41,6 +41,36 @@ function StatCard({ item }) {
   return <article className="stat-card"><div className="stat-top"><span>{item.name}</span><span className="live-dot">DEMO</span></div><strong>{item.value}</strong><div className={item.up ? "positive" : "negative"}>{item.up ? <ArrowUpRight size={15}/> : <ArrowDownRight size={15}/>} {item.change} <span className="muted">today</span></div><Sparkline points={item.points} up={item.up}/></article>;
 }
 function App() {
+  const [cryptoPrices, setCryptoPrices] = useState(crypto);
+  const [cryptoLive, setCryptoLive] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    const loadCrypto = async () => {
+      try {
+        const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd&include_24hr_change=true");
+        if (!response.ok) throw new Error("Market feed unavailable");
+        const data = await response.json();
+        if (cancelled) return;
+        const rows = [
+          { symbol: "BTC", name: "Bitcoin", id: "bitcoin" },
+          { symbol: "ETH", name: "Ethereum", id: "ethereum" },
+          { symbol: "SOL", name: "Solana", id: "solana" }
+        ].map(item => {
+          const quote = data[item.id];
+          if (!quote || typeof quote.usd !== "number") throw new Error("Incomplete crypto feed");
+          const change = Number(quote.usd_24h_change || 0);
+          return { ...item, price: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(quote.usd), change: `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`, up: change >= 0 };
+        });
+        setCryptoPrices(rows);
+        setCryptoLive(true);
+      } catch {
+        if (!cancelled) setCryptoLive(false);
+      }
+    };
+    loadCrypto();
+    const timer = window.setInterval(loadCrypto, 60000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, []);
   const [active, setActive] = useState("Overview");
   const [query, setQuery] = useState("");
   const [watchlist, setWatchlist] = useState(["RELIANCE", "INFY"]);
@@ -79,7 +109,7 @@ function App() {
         </> : null}
         {active === "AI Analyzer" && <section className="panel analyzer"><div className="ai-icon"><Bot size={22}/></div><h2>AI Stock Analyzer</h2><p>Enter a stock symbol to view a sample analysis layout. This demo does not generate real trading signals.</p><div className="analyzer-form"><input id="symbol" placeholder="Enter symbol (e.g. RELIANCE)" defaultValue="RELIANCE"/><button className="gold-button" onClick={() => setAnalyzed(true)}><Sparkles size={16}/> Analyze sample</button></div>{analyzed && <div className="analysis-result"><div><small>DEMO AI SCORE</small><strong>78/100</strong></div><div><small>INDICATIVE BIAS</small><strong className="positive">NEUTRAL / WATCH</strong></div><div><small>RISK LEVEL</small><strong>Moderate</strong></div><p>Sample output only. No entry, stop-loss or target is provided. Verify market data and do your own research before making any decision.</p></div>}</section>}
         {active === "Watchlist" && <section className="panel watch-panel"><h2>Your watchlist</h2><p>Saved symbols on this device session.</p>{initialStocks.filter(s => watchlist.includes(s.symbol)).map(s => <div className="watch-row" key={s.symbol}><div><b>{s.symbol}</b><small>{s.name}</small></div><strong>₹{s.price}</strong><span className={s.up ? "positive" : "negative"}>{s.change}</span><button className="star-btn on" onClick={() => toggleWatch(s.symbol)}><Star fill="currentColor" size={17}/></button></div>)}{!watchlist.length && <p>Your watchlist is empty. Add stocks from Markets.</p>}</section>}
-        {active === "Crypto" && <section className="section-block"><div className="section-heading"><div><h2>Crypto market</h2><p>Sample USD quotes · not live exchange data</p></div><span className="updated"><Coins size={14}/> Crypto demo</span></div><div className="crypto-grid">{crypto.map(c => <article className="panel crypto-card" key={c.symbol}><div className="coin-icon">{c.symbol.slice(0,1)}</div><b>{c.name}</b><small>{c.symbol}/USD</small><strong>{c.price}</strong><span className={c.up ? "positive" : "negative"}>{c.change}</span></article>)}</div><p className="disclaimer">Crypto assets are volatile and may not be suitable for all investors. Values shown are placeholders for interface preview.</p></section>}
+        {active === "Crypto" && <section className="section-block"><div className="section-heading"><div><h2>Crypto market</h2><p>USD prices · CoinGecko public market feed</p></div><span className="updated"><Coins size={14}/> {cryptoLive ? "Live · refreshes every 60 sec" : "Connecting to live feed"}</span></div><div className="crypto-grid">{cryptoPrices.map(c => <article className="panel crypto-card" key={c.symbol}><div className="coin-icon">{c.symbol.slice(0,1)}</div><b>{c.name}</b><small>{c.symbol}/USD</small><strong>{c.price}</strong><span className={c.up ? "positive" : "negative"}>{c.change}</span></article>)}</div><p className="disclaimer">{cryptoLive ? "Crypto quotes are supplied by CoinGecko and refresh every 60 seconds. Availability may vary." : "Live crypto feed is currently unavailable; displayed fallback values are illustrative only."} Crypto assets are volatile.</p></section>}
         <footer><span>© 2026 RAMAN AI TRADE</span><span><i/> Demo data · Not investment advice</span></footer>
       </div>
     </main>
