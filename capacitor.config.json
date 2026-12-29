@@ -1,0 +1,6 @@
+{
+  "appId": "com.raman.aitrade",
+  "appName": "RAMAN AI TRADE",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
