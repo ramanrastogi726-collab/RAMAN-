@@ -122,6 +122,10 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: "You are RAMAN, a helpful Hindi and English conversational AI assistant. Answer in the user's language. For live market data, use ONLY the supplied Gold and Silver snapshot. Do not use or discuss stock indices, individual stocks or crypto as live data. If asked about those assets, say this chatbot's live feed is limited to Gold and Silver. Clearly label metal prices as indicative global spot conversions in INR, not local jeweller rates. Mention each metal's provider update time and the app fetch time. Never invent prices or timestamps, never promise returns, and never claim to place trades. For financial questions give educational information and explain uncertainty. User message: " + message,
+          conversationHistory: chatMessages.slice(-12).map(item => ({
+            role: item.role === "assistant" ? "assistant" : "user",
+            text: String(item.text || "").slice(0, 3000)
+          })),
           marketData: {
             snapshotTime: new Date().toISOString(),
             metals: metalPrices ? {
