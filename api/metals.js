@@ -1,23 +1,4 @@
-const TWELVE_DATA_BASE = "https://api.twelvedata.com";
 const YAHOO_BASE = "https://query1.finance.yahoo.com/v8/finance/chart";
-
-async function twelveQuote(symbol, apiKey) {
-  const url = new URL(TWELVE_DATA_BASE + "/quote");
-  url.searchParams.set("symbol", symbol);
-  url.searchParams.set("apikey", apiKey);
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
-  const data = await response.json();
-  const price = Number(data.close);
-  if (!response.ok || data.status === "error" || !Number.isFinite(price) || price <= 0) {
-    throw new Error(data.message || data.code || `Twelve Data quote unavailable for ${symbol}`);
-  }
-  return {
-    price,
-    providerUpdatedAt: data.datetime || data.timestamp || null,
-    previousClose: Number.isFinite(Number(data.previous_close)) ? Number(data.previous_close) : null,
-    percentChange: Number.isFinite(Number(data.percent_change)) ? Number(data.percent_change) : null
-  };
-}
 
 async function yahooQuote(symbol) {
   const url = `${YAHOO_BASE}/${encodeURIComponent(symbol)}?range=5d&interval=1d`;
@@ -26,11 +7,10 @@ async function yahooQuote(symbol) {
   });
   if (!response.ok) throw new Error(`Yahoo Finance unavailable for ${symbol} (${response.status})`);
   const data = await response.json();
-  const result = data.chart?.result?.[0];
-  const meta = result?.meta;
+  const meta = data.chart?.result?.[0]?.meta;
   const price = Number(meta?.regularMarketPrice ?? meta?.chartPreviousClose);
   const previousClose = Number(meta?.previousClose ?? meta?.chartPreviousClose);
-  if (!Number.isFinite(price) || price <= 0) throw new Error(`No live quote for ${symbol}`);
+  if (!Number.isFinite(price) || price <= 0) throw new Error(`No quote available for ${symbol}`);
   return {
     price,
     providerUpdatedAt: meta?.regularMarketTime ? new Date(meta.regularMarketTime * 1000).toISOString() : null,
@@ -46,36 +26,14 @@ export default async function handler(req, res) {
   }
 
   try {
-    const apiKey = process.env.TWELVE_DATA_API_KEY;
-    let goldUsd, silverUsd, usdInr, source;
-    if (apiKey) {
-      try {
-        [goldUsd, silverUsd, usdInr] = await Promise.all([
-          twelveQuote("XAU/USD", apiKey),
-          twelveQuote("XAG/USD", apiKey),
-          twelveQuote("USD/INR", apiKey)
-        ]);
-        source = "Twelve Data API";
-      } catch {
-        [goldUsd, silverUsd, usdInr] = await Promise.all([
-          yahooQuote("GC=F"),
-          yahooQuote("SI=F"),
-          yahooQuote("INR=X")
-        ]);
-        source = "Yahoo Finance (fallback)";
-      }
-    } else {
-      [goldUsd, silverUsd, usdInr] = await Promise.all([
-        yahooQuote("GC=F"),
-        yahooQuote("SI=F"),
-        yahooQuote("INR=X")
-      ]);
-      source = "Yahoo Finance";
-    }
+    const [goldUsd, silverUsd, usdInr] = await Promise.all([
+      yahooQuote("GC=F"),
+      yahooQuote("SI=F"),
+      yahooQuote("INR=X")
+    ]);
 
-    const usdInrRate = usdInr.price;
-    const goldInrPerOunce = goldUsd.price * usdInrRate;
-    const silverInrPerOunce = silverUsd.price * usdInrRate;
+    const goldInrPerOunce = goldUsd.price * usdInr.price;
+    const silverInrPerOunce = silverUsd.price * usdInr.price;
     const gramsPerTroyOunce = 31.1034768;
     const gold24Per10g = goldInrPerOunce / gramsPerTroyOunce * 10;
     const silverPerKg = silverInrPerOunce / gramsPerTroyOunce * 1000;
@@ -95,8 +53,8 @@ export default async function handler(req, res) {
         providerUpdatedAt: silverUsd.providerUpdatedAt,
         usdPricePerTroyOunce: silverUsd.price
       },
-      fx: { symbol: "USD/INR", rate: usdInrRate, providerUpdatedAt: usdInr.providerUpdatedAt },
-      source,
+      fx: { symbol: "USD/INR", rate: usdInr.price, providerUpdatedAt: usdInr.providerUpdatedAt },
+      source: "Yahoo Finance",
       fetchedAt: new Date().toISOString(),
       refreshHintSeconds: 60,
       note: "Indicative international market-derived rates; local jeweller prices, GST and making charges may differ."
