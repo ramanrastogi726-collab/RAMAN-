@@ -30,6 +30,8 @@ jobs:
         run: npm install
 
       - name: Build web app
+        env:
+          VITE_API_BASE_URL: https://raman-10286gvyc-ks0821437-5659s-projects.vercel.app
         run: npm run build
 
       - name: Generate Android project
